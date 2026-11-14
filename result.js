@@ -302,4 +302,7 @@
       else await save();
     } catch (e) { if (e.name !== 'AbortError') save(); }
   };
+  // only the part after # changed (a link pasted over the one open): the browser keeps the page as
+  // it is, so read the new one
+  window.addEventListener('hashchange', () => location.reload());
 })();
