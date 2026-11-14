@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0e17">
+<title>PedalBattle 成績卡</title>
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { --bg: #0b0e17; --ink: #f4f6fb; --dim: #9aa3b8; --p1: #ff4d4d; --p2: #3da5ff; --gold: #ffe066; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 16px 32px; }
+  #card { display: block; width: 100%; height: auto; border-radius: 14px; background: #10141f; }
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  button, a.btn { flex: 1; font: inherit; font-weight: 700; font-size: 17px; padding: 14px 10px; border: 0; border-radius: 12px;
+    background: var(--gold); color: #1a1400; cursor: pointer; text-align: center; text-decoration: none; }
+  button.ghost, a.btn.ghost { background: #1c2233; color: var(--ink); }
+  .pick { display: flex; gap: 10px; margin: 0 0 14px; }
+  .pick button { font-size: 15px; padding: 10px; background: #1c2233; color: var(--dim); }
+  .pick button.on { color: #fff; }
+  .pick button[data-me="0"].on { background: var(--p1); }
+  .pick button[data-me="1"].on { background: var(--p2); }
+  .pick.many { flex-wrap: wrap; }
+  .pick.many button { flex: 1 1 30%; }
+  .pick.many button.on { background: var(--c); }
+  .row.links { flex-direction: column; }   /* one button a line: a long shop name never breaks in half */
+  .links a.btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .links a.btn { font-size: 15px; padding: 12px 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .links svg { width: 20px; height: 20px; flex: none; }
+  .links a.btn[hidden] { display: none; }
+  p.note { color: var(--dim); font-size: 13px; line-height: 1.6; margin: 14px 2px 0; }
+  #demo { background: #3a2f00; color: var(--gold); padding: 8px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="demo" hidden>這是範例資料。現場掃描 QR code 後，這裡會顯示你自己的成績。</div>
+  <div class="pick" id="pick" hidden>
+    <button data-me="0"></button>
+    <button data-me="1"></button>
+  </div>
+  <canvas id="card" width="1080" height="1920" aria-label="成績卡"></canvas>
+  <div class="row">
+    <button id="share">分享成績卡</button>
+    <button id="save" class="ghost">存成圖片</button>
+  </div>
+  <div class="row links">
+    <a id="shopLink" class="btn ghost" target="_blank" rel="noopener" hidden></a>
+    <a id="dvpLink" class="btn ghost" target="_blank" rel="noopener" hidden></a>
+  </div>
+  <p class="note">成績只存在這個連結裡，這個網頁不會收集或儲存任何資料。</p>
+</main>
+<script src="site.js"></script>
+<script src="result.js"></script>
+</body>
+</html>
