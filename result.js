@@ -20,6 +20,13 @@
     const f = r.split('~').map(dec), p = new URLSearchParams('v=2');
     if (f[0] === '3') { if (f[5]) f[5] = unb64(f[5]); if (f[14]) f[14] = unb64(f[14]); }
     SHORT.forEach((k, i) => f[i + 1] && p.set(k, f[i + 1]));
+    // (v2.24) 競賽: ~contestName~badges~sponsorIg~sponsorKey after the id (names and badges base64url)
+    if (f[0] === '3' && f[17]) {
+      p.set('cn', unb64(f[17]));
+      if (f[18]) p.set('cb', unb64(f[18]));
+      if (f[19]) p.set('cig', f[19]);
+      if (f[20]) p.set('ck', f[20]);
+    }
     p.set('m', { h: 'hp', a: 'avg', f: 'ftp' }[p.get('m')] || 'hp');
     if (/^\d{10}$/.test(p.get('d') || '')) p.set('d', '20' + p.get('d'));
     return p;
@@ -42,11 +49,13 @@
     if (f[8]) p.set('ig', f[8]);
     // (v1.99) each game's 比賽編號, '.'-joined
     (f[9] || '').split('.').forEach((id, i) => games[i] && (games[i].id = /^\d{6}-\d{2,3}$/.test(id) ? id : null));
-    return { games, planned: num(f[3]), q: p };
+    return { games, planned: num(f[3]), q: p, noSave: f[10] === 'z' };
   })() : null;
   const isShort = /^[234]~/.test(raw);
   const isDemo = !isShort && !/(^|&)v=/.test(raw);
   const q = series ? series.q : isShort ? fromShort(raw) : new URLSearchParams(isDemo ? DEMO : raw);
+  // (v2.29) the venue's host may turn picture saving off: format 3 field 21 / format 4 field 10 = 'z'
+  const noSave = series ? series.noSave : /^3~/.test(raw) && raw.split('~')[21] === 'z';
   const pair = (k) => (q.get(k) || '').split(',').map((x) => (x === '' || isNaN(+x) ? null : +x));
   const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f]/g, '').slice(0, n);
   const handle = (s) => clean(s, 30).replace(/^@/, '').replace(/[^\w.]/g, '');
@@ -57,6 +66,7 @@
     seconds: +q.get('t') || null, date: q.get('d') || '', hp: pair('hp'), avg: pair('avg'), max: pair('max'),
     cad: pair('cad'), hr: pair('hr'), burst: pair('bu'), pct: pair('pc'),
     id: /^\d{6}-\d{2,3}$/.test(q.get('id') || '') ? q.get('id') : '',
+    contest: q.get('cn') ? { name: clean(q.get('cn'), 30), badges: (q.get('cb') || '').split('|').map((x) => clean(x, 12)), ig: handle(q.get('cig')), key: clean(q.get('ck'), 40).replace(/[^\w-]/g, '') } : null,
   };
   // 比賽編號 on the card: one game's, or a series' first to last (#261114-07～09)
   const gameIds = () => {
@@ -78,7 +88,7 @@
     const m = /^(\d{4})(\d\d)(\d\d)(\d\d)?(\d\d)?/.exec(R.date);
     return m ? `${m[1]}/${m[2]}/${m[3]}${m[4] ? `  ${m[4]}:${m[5] || '00'}` : ''}` : '';
   };
-  const art = { bg: null, logo: null, pb: null }; // the pictures, each drawn once it has loaded
+  const art = { bg: null, logo: null, pb: null, sponsor: null }; // the pictures, each drawn once it has loaded
   const shadow = (blur, color = 'rgba(0,0,0,.75)') => { c.shadowColor = color; c.shadowBlur = blur; };
   const box = (x, y, w, h, r, fill) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 
@@ -123,6 +133,7 @@
     if (series) drawSeries(W, col);
     else drawOne(W, col);
     bottom(W, H);
+    contestMarks(W);
     c.restore();
   }
 
@@ -215,6 +226,41 @@
     });
   }
 
+  // 競賽 (v2.24): this rider's place on a gold ribbon across the top-right corner, the contest's name
+  // under it, and the sponsor's logo (sponsors/<key>.png on this site) in the bottom-right corner
+  function contestMarks(W) {
+    const C = R.contest;
+    if (!C) return;
+    const badge = C.badges[me] || '';
+    if (badge) {
+      c.save();
+      c.translate(W - 24, 24);
+      c.rotate(Math.PI / 4);
+      const g = c.createLinearGradient(-260, 0, 260, 0);
+      g.addColorStop(0, '#b8860b'); g.addColorStop(0.5, '#ffe066'); g.addColorStop(1, '#b8860b');
+      shadow(18);
+      c.fillStyle = g; c.fillRect(-240, 92, 480, 76);
+      shadow(0);
+      c.fillStyle = '#2a1c00'; c.textAlign = 'center';
+      fit(badge, 46, 230, 900); c.fillText(badge, 0, 146);
+      c.restore();
+      c.save();
+      c.textAlign = 'right'; c.fillStyle = '#ffe066'; shadow(12);
+      fit(C.name, 30, 300, 800); c.fillText(C.name, W - 60, 262);
+      c.restore();
+    }
+    if (art.sponsor) {
+      const s = Math.min(84 / art.sponsor.height, 170 / art.sponsor.width);
+      const w = art.sponsor.width * s, h = art.sponsor.height * s;
+      const x = W - 60 - w, y = 1920 - 80 - h; // (inside the frame, beside the game's logo)
+      c.save();
+      c.textAlign = 'center'; c.fillStyle = '#9aa3b8'; font(24, 700); c.fillText('贊助', x + w / 2, y - 14);
+      shadow(14);
+      c.drawImage(art.sponsor, x, y, w, h);
+      c.restore();
+    }
+  }
+
   function bottom(W, H) {
     // bottom: the game's logo and who made it
     const by = H - 232;
@@ -264,6 +310,7 @@
   // the customer's logo: brands/<b>.png when the link names one, else the site's default
   const fallbackLogo = SITE.defaultLogo || 'logo.png';
   load(R.brand ? `brands/${R.brand}.png` : fallbackLogo, (i) => (art.logo = i), R.brand ? fallbackLogo : null);
+  if (R.contest?.key) load(`sponsors/${R.contest.key}.png`, (i) => (art.sponsor = i));
 
   // under the card: the shop's and DVPBEAR's Instagram
   const IG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></svg>';
@@ -276,6 +323,7 @@
     a.hidden = false;
   };
   link('shopLink', R.shop || '@' + R.ig, R.ig);
+  if (R.contest?.ig) link('sponsorLink', '贊助 @' + R.contest.ig, R.contest.ig);
   // DVPBEAR: its link page (site.js dvpbearLink), else its Instagram
   const LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
   if (/^https:\/\//.test(SITE.dvpbearLink || '')) {
@@ -291,16 +339,29 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
   document.getElementById('save').onclick = save;
+  if (noSave) {
+    document.getElementById('save').hidden = true;
+    cv.classList.add('nosave');
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.getElementById('share').textContent = '分享成績連結';
+  }
   document.getElementById('share').onclick = async () => {
     const file = new File([await blob()], fileName(), { type: 'image/png' });
     // 30 秒平均: the game's real length (a K.O. or an early end gives the time it really took)
     const S = series && seriesSum(me);
-    const text = S ? `${R.names[me]} 連續 ${S.games.length} 場 勝 ${S.wins} 場 平均 ${S.avg ?? '--'} W` + (R.shop ? `  ${R.shop}` : '') + (R.ig ? `  @${R.ig}` : '') : `${R.names[me]} ${R.seconds ? R.seconds + ' 秒' : ''}平均 ${R.avg[me] === null ? '--' : Math.round(R.avg[me])} W` + (R.shop ? `  ${R.shop}` : '') + (R.ig ? `  @${R.ig}` : '');
+    let text = S ? `${R.names[me]} 連續 ${S.games.length} 場 勝 ${S.wins} 場 平均 ${S.avg ?? '--'} W` + (R.shop ? `  ${R.shop}` : '') + (R.ig ? `  @${R.ig}` : '') : `${R.names[me]} ${R.seconds ? R.seconds + ' 秒' : ''}平均 ${R.avg[me] === null ? '--' : Math.round(R.avg[me])} W` + (R.shop ? `  ${R.shop}` : '') + (R.ig ? `  @${R.ig}` : '');
+    const C = R.contest, badge = C?.badges[me];
+    if (C && badge) text += `  ${C.name} ${badge}` + (C.ig ? `  @${C.ig}` : '');
     try {
+      if (noSave) {
+        if (navigator.share) await navigator.share({ text, url: location.href });
+        else await navigator.clipboard?.writeText(location.href);
+        return;
+      }
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text });
       else if (navigator.share) await navigator.share({ text, url: location.href });
       else await save();
-    } catch (e) { if (e.name !== 'AbortError') save(); }
+    } catch (e) { if (e.name !== 'AbortError' && !noSave) save(); }
   };
   // only the part after # changed (a link pasted over the one open): the browser keeps the page as
   // it is, so read the new one
